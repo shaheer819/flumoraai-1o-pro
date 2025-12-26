@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Flumora AI - Pro</title>
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500&family=Fira+Code:wght@400&display=swap" rel="stylesheet">
+    <style>
+        :root { --bg-color: #ffffff; --sidebar-bg: #f0f4f9; --text-color: #1f1f1f; --accent: #1a73e8; --border: #dee2e6; --msg-bg: #f0f4f9; }
+        body.dark { --bg-color: #131314; --sidebar-bg: #1e1f20; --text-color: #e3e3e3; --accent: #8ab4f8; --border: #444746; --msg-bg: #282a2d; }
+        body { margin:0; font-family: 'Google Sans', sans-serif; display:flex; height:100vh; background: var(--bg-color); color: var(--text-color); transition: 0.3s; overflow: hidden; overflow: scroll;}
+
+        /* Startup Animation Style */
+        #loader-screen { position: fixed; inset: 0; background: var(--bg-color); z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: 0.5s; }
+        .loader-text { font-size: 40px; font-weight: bold; background: linear-gradient(90deg, #4285f4, #9b72cb, #d96570); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 20px; letter-spacing: 5px; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.7; transform: scale(0.95); } }
+
+        #sidebar { width: 280px; background: var(--sidebar-bg); padding: 15px; display: flex; flex-direction: column; transition: 0.3s; z-index: 2000; position: relative; flex-shrink: 0; }
+        #sidebar.closed { transform: translateX(-100%); width: 0; padding: 0; margin: 0; overflow: hidden; }
+        .new-chat-btn { background: var(--border); color: var(--text-color); border: none; padding: 12px; border-radius: 50px; cursor: pointer; margin-bottom: 20px; font-weight: 500; }
+        .chat-item { padding: 10px 15px; border-radius: 12px; margin-bottom: 5px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
+        .chat-item.active { background: #004a77; color: #c2e7ff; }
+
+        #main { flex:1; display:flex; flex-direction:column; min-width: 0; position: relative; }
+        #chatbox { flex:1; overflow-y:auto; padding: 20px 15%; display: flex; flex-direction: column; gap: 30px; }
+
+        /* RGB Circle Logic */
+        .ai-icon, .loader-circle { width: 32px; height: 32px; border-radius: 50%; position: relative; flex-shrink: 0; }
+        .ai-icon { background: linear-gradient(45deg, #4285f4, #d96570); }
+        .ai-icon.loading::after, .loader-circle::after {
+            content: ""; position: absolute; inset: -4px; border-radius: 50%;
+            padding: 3px; background: linear-gradient(90deg, #ff0000, #ff7f00, #ffff00, #00ff00, #0000ff, #8b00ff);
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); -webkit-mask-composite: xor;
+            animation: rotateRGB 1s linear infinite;
+        }
+        @keyframes rotateRGB { 100% { transform: rotate(360deg); } }
+
+        .msg-wrapper { width: 100%; display: flex; flex-direction: column; }
+        .user { align-self: flex-end; background: var(--msg-bg); padding: 12px 20px; border-radius: 20px; max-width: 85%; border: 1px solid var(--border); box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .ai { align-self: flex-start; width: 100%; display: flex; gap: 15px; }
+        .ai-content { flex: 1; line-height: 1.6; font-size: 16px; word-wrap: break-word; }
+
+        .suggestion-container { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; margin-left: 47px; }
+        .chip { background: var(--sidebar-bg); border: 1px solid var(--border); padding: 6px 14px; border-radius: 18px; font-size: 13px; cursor: pointer; transition: 0.2s; color: var(--text-color); opacity: 0.9; }
+        .chip:hover { background: var(--accent); color: white; border-color: var(--accent); }
+
+        .feedback-row { display: flex; gap: 15px; margin-top: 10px; min-height: 20px; margin-left: 47px; }
+        .pref-btn { cursor: pointer; font-size: 16px; opacity: 0.6; transition: 0.2s; }
+
+        #loading-ui { display: none; align-items: center; gap: 10px; margin: 0 15% 10px 15%; }
+        .think-circle { width: 15px; height: 15px; border-radius: 50%; border: 2px solid transparent; border-top: 2px solid #4285f4; animation: rotateRGB 1s linear infinite; }
+
+        #attachment-preview { display: none; margin: 0 15% 10px 15%; padding: 8px; background: var(--msg-bg); border-radius: 12px; width: 60px; height: 60px; border: 1px solid var(--border); position: relative; align-items: center; justify-content: center; }
+        .preview-img { width: 100%; height: 100%; border-radius: 8px; object-fit: cover; }
+        .remove-file { position: absolute; top: -8px; right: -8px; background: #ff4d4d; color: white; border-radius: 50%; width: 20px; height: 20px; font-size: 12px; display: flex; align-items: center; justify-content: center; cursor: pointer; border: 2px solid var(--bg-color); }
+
+        #plus-menu { display: none; position: absolute; bottom: 100px; left: 15%; background: var(--sidebar-bg); border: 1px solid var(--border); border-radius: 16px; padding: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.2); z-index: 1001; min-width: 150px; }
+        .menu-item { padding: 10px 15px; cursor: pointer; border-radius: 10px; display: flex; align-items: center; gap: 10px; font-size: 14px; }
+        .menu-item:hover { background: var(--border); }
+
+        #input-container { padding: 0 15% 40px 15%; position: relative; }
+        .input-bar { background: var(--msg-bg); border-radius: 30px; padding: 5px 15px; display: flex; align-items: center; border: 1px solid var(--border); gap: 8px; transition: 0.2s; }
+        .input-bar:focus-within { border-color: var(--accent); box-shadow: 0 0 10px rgba(26, 115, 232, 0.1); }
+        input { flex:1; border:none; outline:none; background:transparent; color:var(--text-color); padding: 10px; font-size: 16px; min-width: 0; }
+        .stop-btn { color: #ff6b6b; font-size: 12px; font-weight: bold; cursor: pointer; display: none; white-space: nowrap; }
+        .plus-btn { font-size: 24px; cursor: pointer; opacity: 0.7; flex-shrink: 0; }
+        .gen-image { width: 100%; max-width: 500px; border-radius: 15px; margin-top: 10px; cursor: pointer; transition: 0.2s; }
+
+        /* Mobile Responsive Adjustments */
+        @media (max-width: 768px) {
+            #sidebar { position: fixed; height: 100%; }
+            #chatbox { padding: 20px 5%; }
+            #input-container { padding: 0 5% 20px 5%; }
+            #loading-ui, #attachment-preview { margin: 0 5% 10px 5%; }
+            #plus-menu { left: 5%; bottom: 80px; }
+            .loader-text { font-size: 30px; }
+            #greet-box h1 { font-size: 32px !important; }
+            .ai-content { font-size: 15px; }
+            .suggestion-container { margin-left: 0; justify-content: center; }
+            .feedback-row { margin-left: 40px; }
+        }
+    </style>
+</head>
+<body class="dark">
+
+<div id="loader-screen">
+    <div class="loader-text">FLUMORA</div>
+    <div class="loader-circle"></div>
+</div>
+
+<div id="sidebar" class="closed">
+    <button class="new-chat-btn" onclick="startNew(); closeSidebarIfMobile();">+ New Chat</button>
+    <div id="history-box" style="flex:1; overflow-y:auto;"></div>
+</div>
+
+<div id="main">
+    <div id="header" style="padding:15px 20px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border);">
+        <span onclick="toggleSidebar()" style="cursor:pointer; font-size:24px; width: 30px;">☰</span>
+        <span style="font-weight: 500; letter-spacing: 1px;">FLUMORA AI</span>
+        <span onclick="toggleTheme()" style="cursor:pointer; font-size: 20px; width: 30px; text-align: right;">🌓</span>
+    </div>
+    
+    <div id="chatbox"></div>
+
+    <div id="loading-ui">
+        <div class="think-circle"></div>
+        <span style="font-size:13px; opacity:0.8;">Flumora is thinking...</span>
+    </div>
+
+    <div id="attachment-preview">
+        <span class="remove-file" onclick="removeAttachment()">×</span>
+        <img id="preview-src" class="preview-img" src="">
+        <div id="file-icon" style="display:none; font-size:24px;">📄</div>
+    </div>
+
+    <div id="plus-menu">
+        <div class="menu-item" onclick="triggerFile('image/*')">🖼️ Pictures</div>
+        <div class="menu-item" onclick="triggerFile('.pdf,.doc,.txt')">📄 Documents</div>
+    </div>
+
+    <div id="input-container">
+        <div class="input-bar">
+            <input type="file" id="file-up" style="display:none" onchange="handleFile(this)">
+            <span class="plus-btn" onclick="togglePlusMenu(event)">+</span>
+            <input id="prompt-in" placeholder="Ask anything..." autocomplete="off">
+            <span id="stop-ui" class="stop-btn" onclick="stopProcess()">STOP</span>
+            <span onclick="startMic()" id="mic-btn" style="cursor:pointer; font-size: 20px;">🎤</span>
+            <button id="send-btn" onclick="send()" style="background:none; border:none; color:var(--accent); font-weight:bold; cursor:pointer; padding: 5px 5px;">Send</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const API = "https://cuticular-nonevanescently-chauncey.ngrok-free.dev/chat";
+    let chats = JSON.parse(localStorage.getItem('flumora_v9')) || {};
+    let activeId = null;
+    let abortController = null;
+    let isGenerating = false;
+    let userName = localStorage.getItem('user_name') || "User";
+    let lastUploadedImg = null;
+
+    const suggestions = ["Tell me more", "How are you today?", "Explain this briefly", "Summarize this", "Give me an example", "Help me write a mail"];
+
+    window.addEventListener('load', () => {
+        setTimeout(() => {
+            const loader = document.getElementById('loader-screen');
+            loader.style.opacity = '0';
+            setTimeout(() => loader.remove(), 500);
+            startNew();
+        }, 2500);
+    });
+
+    function toggleTheme() { document.body.classList.toggle('dark'); }
+    
+    function toggleSidebar() {
+        document.getElementById('sidebar').classList.toggle('closed');
+    }
+
+    function closeSidebarIfMobile() {
+        if(window.innerWidth <= 768) {
+            document.getElementById('sidebar').classList.add('closed');
+        }
+    }
+
+    function togglePlusMenu(e) { e.stopPropagation(); const m = document.getElementById('plus-menu'); m.style.display = m.style.display === 'block' ? 'none' : 'block'; }
+    document.onclick = (e) => { 
+        document.getElementById('plus-menu').style.display = 'none';
+        if(window.innerWidth <= 768 && !document.getElementById('sidebar').contains(e.target) && !e.target.innerText.includes('☰')) {
+            document.getElementById('sidebar').classList.add('closed');
+        }
+    };
+
+    function handleFile(input) {
+        if(input.files && input.files[0]) {
+            const preview = document.getElementById('attachment-preview');
+            preview.style.display = 'flex';
+            lastUploadedImg = input.files[0].name;
+            if(input.files[0].type.startsWith('image/')) {
+                document.getElementById('preview-src').src = URL.createObjectURL(input.files[0]);
+                document.getElementById('preview-src').style.display = 'block';
+                document.getElementById('file-icon').style.display = 'none';
+            } else {
+                document.getElementById('preview-src').style.display = 'none';
+                document.getElementById('file-icon').style.display = 'block';
+            }
+        }
+    }
+
+    function removeAttachment() { document.getElementById('attachment-preview').style.display = 'none'; document.getElementById('file-up').value = ''; lastUploadedImg = null; }
+    function triggerFile(type) { document.getElementById('file-up').accept = type; document.getElementById('file-up').click(); }
+
+    function renderHistory() {
+        const box = document.getElementById("history-box");
+        box.innerHTML = "";
+        Object.keys(chats).reverse().forEach(id => {
+            const div = document.createElement("div");
+            div.className = `chat-item ${id === activeId ? 'active' : ''}`;
+            div.innerHTML = `<span>✨ ${chats[id].title.slice(0,18)}</span><span onclick="deleteThis(event,'${id}')">🗑️</span>`;
+            div.onclick = () => { loadChat(id); closeSidebarIfMobile(); };
+            box.appendChild(div);
+        });
+        localStorage.setItem('flumora_v9', JSON.stringify(chats));
+    }
+
+    function deleteThis(e, id) { e.stopPropagation(); delete chats[id]; if(activeId===id) startNew(); renderHistory(); }
+
+    function loadChat(id) {
+        activeId = id;
+        document.getElementById("chatbox").innerHTML = "";
+        chats[id].messages.forEach(m => addUI(m.role, m.content));
+        renderHistory();
+    }
+
+    async function saveImage(url) {
+        try {
+            const response = await fetch(url);
+            const blob = await response.blob();
+            const link = document.createElement('a');
+            link.href = window.URL.createObjectURL(blob);
+            link.download = `Flumora_AI_${Date.now()}.png`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            alert("Image saved to gallery!");
+        } catch (e) { alert("Error saving image."); }
+    }
+
+    async function send(customMsg = null) {
+        const input = document.getElementById("prompt-in");
+        let msg = customMsg || input.value.trim();
+        const hasFile = document.getElementById('file-up').value;
+        
+        if(!msg && !hasFile) return;
+
+        if(!activeId) {
+            activeId = 'chat_' + Date.now();
+            chats[activeId] = { title: msg || "Image/File", messages: [] };
+            document.getElementById("chatbox").innerHTML = "";
+        }
+
+        const oldChips = document.querySelectorAll('.suggestion-container');
+        oldChips.forEach(c => c.remove());
+
+        let isStyleTask = false;
+        if(hasFile && msg) {
+            isStyleTask = true;
+            msg = `Refined version of the uploaded image in ${msg} style`;
+        } else if (hasFile && !msg) {
+            msg = "Analyze this image and describe what you see.";
+        }
+
+        addUI("user", hasFile ? `[Uploaded File] ${msg}` : msg);
+        chats[activeId].messages.push({role: "user", content: msg});
+        input.value = "";
+        
+        document.getElementById("loading-ui").style.display = "flex";
+        document.getElementById("stop-ui").style.display = "block";
+        isGenerating = true;
+        abortController = new AbortController();
+
+        const aiWrap = addUI("ai", "", true);
+        const aiContentDiv = aiWrap.querySelector(".ai-content");
+        const aiIconDiv = aiWrap.querySelector(".ai-icon");
+        aiIconDiv.classList.add("loading");
+
+        if(/draw|image|pic|generate|style/i.test(msg) || isStyleTask) {
+            setTimeout(() => {
+                const imgUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(msg)}?seed=${Math.random()}`;
+                aiContentDiv.innerHTML = `<img src="${imgUrl}" class="gen-image" onclick="saveImage('${imgUrl}')" title="Click to Save">`;
+                chats[activeId].messages.push({role: "ai", content: aiContentDiv.innerHTML});
+                removeAttachment();
+                finishAI(aiWrap, aiIconDiv);
+            }, 1500);
+            return;
+        }
+
+        try {
+            const res = await fetch(API, {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({ message: msg }),
+                signal: abortController.signal
+            });
+            const data = await res.json();
+            const aiMsg = data.reply || data.response;
+            await typeEffect(aiContentDiv, aiMsg);
+            chats[activeId].messages.push({role: "ai", content: aiMsg});
+            removeAttachment();
+            finishAI(aiWrap, aiIconDiv);
+        } catch (e) {
+            aiContentDiv.innerHTML = e.name === 'AbortError' ? "🛑 Stopped." : "Error connection.";
+            finishAI(aiWrap, aiIconDiv);
+        }
+    }
+
+    function finishAI(wrap, icon) {
+        isGenerating = false;
+        icon.classList.remove("loading");
+        document.getElementById("loading-ui").style.display = "none";
+        document.getElementById("stop-ui").style.display = "none";
+        wrap.querySelector(".feedback-row").style.display = "flex";
+        
+        const sugBox = document.createElement('div');
+        sugBox.className = 'suggestion-container';
+        const randomSugs = suggestions.sort(() => 0.5 - Math.random()).slice(0, 3);
+        randomSugs.forEach(text => {
+            const chip = document.createElement('div');
+            chip.className = 'chip';
+            chip.innerText = text;
+            chip.onclick = () => send(text);
+            sugBox.appendChild(chip);
+        });
+        wrap.appendChild(sugBox);
+
+        renderHistory();
+        document.getElementById("chatbox").scrollTop = document.getElementById("chatbox").scrollHeight;
+    }
+
+    async function typeEffect(element, text) {
+        let current = "";
+        for(let char of text.split("")) {
+            if(!isGenerating) break;
+            current += char;
+            element.innerHTML = current.replace(/\n/g, "<br>");
+            document.getElementById("chatbox").scrollTop = document.getElementById("chatbox").scrollHeight;
+            await new Promise(r => setTimeout(r, 15));
+        }
+    }
+
+    function addUI(role, content, isNewAI = false) {
+        const box = document.getElementById("chatbox");
+        const wrap = document.createElement("div");
+        wrap.className = "msg-wrapper";
+        if(role === "user") {
+            wrap.innerHTML = `<div class="user">${content}</div>`;
+        } else {
+            wrap.innerHTML = `
+                <div class="ai">
+                    <div class="ai-icon"></div>
+                    <div class="ai-content">${content}</div>
+                </div>
+                <div class="feedback-row" style="${isNewAI ? 'display:none' : 'display:flex'}">
+                    <span class="pref-btn" onclick="giveFeedback(this)">👍</span>
+                    <span class="pref-btn" onclick="giveFeedback(this)">👎</span>
+                    <span class="pref-btn" onclick="copyText(this)">📋</span>
+                    <span class="pref-btn" onclick="readOut(this)">🔊</span>
+                </div>`;
+        }
+        box.appendChild(wrap);
+        box.scrollTop = box.scrollHeight;
+        return wrap;
+    }
+
+    function giveFeedback(btn) {
+        const row = btn.parentElement; const old = row.innerHTML;
+        row.innerHTML = `<span style="font-size:12px; opacity:0.7;">Thanks!</span>`;
+        setTimeout(() => { row.innerHTML = old; }, 2000);
+    }
+
+    function stopProcess() { isGenerating = false; if(abortController) abortController.abort(); }
+    function copyText(btn) { navigator.clipboard.writeText(btn.closest('.msg-wrapper').querySelector('.ai-content').innerText); alert("Copied!"); }
+    function readOut(btn) { window.speechSynthesis.cancel(); window.speechSynthesis.speak(new SpeechSynthesisUtterance(btn.closest('.msg-wrapper').querySelector('.ai-content').innerText)); }
+
+    function startMic() {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) return;
+        const rec = new SpeechRecognition();
+        rec.onstart = () => document.getElementById("mic-btn").style.color = "red";
+        rec.onresult = (e) => document.getElementById("prompt-in").value = e.results[0][0].transcript;
+        rec.onend = () => document.getElementById("mic-btn").style.color = "inherit";
+        rec.start();
+    }
+
+    document.getElementById("prompt-in").addEventListener("keydown", function(e) {
+        if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            send();
+        }
+    });
+
+    function startNew() {
+        activeId = null;
+        document.getElementById("chatbox").innerHTML = `
+            <div id="greet-box" style="text-align:center; margin-top:15vh;">
+                <h1 style="font-size:48px; background:linear-gradient(90deg, #4285f4, #9b72cb, #d96570); -webkit-background-clip:text; -webkit-text-fill-color:transparent; margin-bottom:10px;">Hello, ${userName}</h1>
+                <p style="opacity:0.6;">I'm your Flumora AI. How can I assist you today?</p>
+            </div>`;
+        renderHistory();
+    }
+</script>
+</body>
+</html>
